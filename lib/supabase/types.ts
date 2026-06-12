@@ -177,7 +177,20 @@ export type Database = {
         Relationships: []
       }
     }
-    Functions: Record<string, never>
+    Functions: {
+      // Exames que os pares da especialidade pedem e este médico pede
+      // pouco/nada, por prioridade (score = gap × penetração).
+      oportunidades_medico: {
+        Args: { p_medico: string }
+        Returns: {
+          exame: string
+          qtd_medico: number
+          penetracao: number
+          media_qtd_peer: number
+          score: number
+        }[]
+      }
+    }
     Enums: {
       app_role: AppRole
       medico_classe: MedicoClasse
