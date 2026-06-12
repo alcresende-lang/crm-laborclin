@@ -64,6 +64,20 @@ export type Solicitacao = {
   importacao_id: string | null
 }
 
+// View de análise (schema.sql). Roda como o dono da view (bypassa RLS das
+// tabelas-base) — esperado: o consultor precisa enxergar a base toda.
+export type VMedicoResumo = {
+  medico_id: string
+  nome: string
+  especialidade_id: string | null
+  responsavel_id: string | null
+  classe: MedicoClasse | null
+  total_exames: number
+  media_mes: number | null
+  ultima_visita: string | null
+  dias_sem_visita: number | null
+}
+
 export type Database = {
   public: {
     Tables: {
@@ -145,7 +159,12 @@ export type Database = {
         Relationships: []
       }
     }
-    Views: Record<string, never>
+    Views: {
+      v_medico_resumo: {
+        Row: VMedicoResumo
+        Relationships: []
+      }
+    }
     Functions: Record<string, never>
     Enums: {
       app_role: AppRole
