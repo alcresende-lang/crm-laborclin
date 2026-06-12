@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+/* Identidade visual LABORCLIN */
+@theme {
+  --color-cyan: #1aa6de;
+  --color-ink: #0b2230;
+  --color-bg: #f4f8fb;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+}
