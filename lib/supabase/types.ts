@@ -4,6 +4,9 @@
 
 export type AppRole = 'admin' | 'consultor'
 export type MedicoClasse = 'A' | 'B' | 'C'
+export type FollowStatus = 'pendente' | 'feito' | 'cancelado'
+export type DemandaTipo = 'demanda' | 'objecao'
+export type DemandaStatus = 'aberta' | 'resolvida'
 
 export type Profile = {
   id: string
@@ -62,6 +65,38 @@ export type Solicitacao = {
   competencia: string
   quantidade: number
   importacao_id: string | null
+}
+
+export type Visita = {
+  id: string
+  medico_id: string
+  consultor_id: string
+  data: string
+  apresentado: string | null
+  reacao: string | null
+  proximo_passo: string | null
+  created_at: string
+}
+
+export type FollowUp = {
+  id: string
+  medico_id: string
+  visita_id: string | null
+  data_prevista: string
+  objetivo: string | null
+  status: FollowStatus
+  responsavel_id: string | null
+  created_at: string
+}
+
+export type Demanda = {
+  id: string
+  medico_id: string
+  tipo: DemandaTipo
+  descricao: string
+  status: DemandaStatus
+  origem_visita_id: string | null
+  created_at: string
 }
 
 // Views de análise (schema.sql). Rodam como o dono da view (bypassa RLS das
@@ -166,6 +201,50 @@ export type Database = {
         Update: Partial<Solicitacao>
         Relationships: []
       }
+      visita: {
+        Row: Visita
+        Insert: {
+          id?: string
+          medico_id: string
+          consultor_id: string
+          data?: string
+          apresentado?: string | null
+          reacao?: string | null
+          proximo_passo?: string | null
+          created_at?: string
+        }
+        Update: Partial<Visita>
+        Relationships: []
+      }
+      follow_up: {
+        Row: FollowUp
+        Insert: {
+          id?: string
+          medico_id: string
+          visita_id?: string | null
+          data_prevista: string
+          objetivo?: string | null
+          status?: FollowStatus
+          responsavel_id?: string | null
+          created_at?: string
+        }
+        Update: Partial<FollowUp>
+        Relationships: []
+      }
+      demanda: {
+        Row: Demanda
+        Insert: {
+          id?: string
+          medico_id: string
+          tipo?: DemandaTipo
+          descricao: string
+          status?: DemandaStatus
+          origem_visita_id?: string | null
+          created_at?: string
+        }
+        Update: Partial<Demanda>
+        Relationships: []
+      }
     }
     Views: {
       v_medico_resumo: {
@@ -194,6 +273,9 @@ export type Database = {
     Enums: {
       app_role: AppRole
       medico_classe: MedicoClasse
+      follow_status: FollowStatus
+      demanda_tipo: DemandaTipo
+      demanda_status: DemandaStatus
     }
   }
 }

@@ -2,6 +2,16 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireProfile } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
+import { RegistrarVisitaForm } from './registrar-visita-form'
+import { DemandaForm } from './demanda-form'
+import { alternarDemanda } from './visita-actions'
+import type { Demanda, FollowUp, Visita } from '@/lib/supabase/types'
+
+function fmtData(d: string) {
+  // d = 'YYYY-MM-DD'
+  const [a, m, dia] = d.slice(0, 10).split('-')
+  return `${dia}/${m}/${a}`
+}
 
 export default async function MedicoFichaPage({
   params,
@@ -14,6 +24,7 @@ export default async function MedicoFichaPage({
   const { objetivo } = await searchParams
   await requireProfile()
   const supabase = await createClient()
+  const hoje = new Date().toISOString().slice(0, 10)
 
   const { data: medico } = await supabase
     .from('medico')
@@ -23,29 +34,45 @@ export default async function MedicoFichaPage({
 
   if (!medico) notFound()
 
-  const [{ data: esp }, { data: resp }, { data: resumo }] = await Promise.all([
-    medico.especialidade_id
-      ? supabase
-          .from('especialidade')
-          .select('nome')
-          .eq('id', medico.especialidade_id)
-          .single()
-      : Promise.resolve({ data: null }),
-    medico.responsavel_id
-      ? supabase
-          .from('profile')
-          .select('nome')
-          .eq('id', medico.responsavel_id)
-          .single()
-      : Promise.resolve({ data: null }),
-    supabase
-      .from('v_medico_resumo')
-      .select('total_exames, media_mes, ultima_visita, dias_sem_visita')
-      .eq('medico_id', id)
-      .single(),
-  ])
+  const [{ data: esp }, { data: resp }, { data: resumo }, { data: visitas }, { data: followups }, { data: demandas }] =
+    await Promise.all([
+      medico.especialidade_id
+        ? supabase
+            .from('especialidade')
+            .select('nome')
+            .eq('id', medico.especialidade_id)
+            .single()
+        : Promise.resolve({ data: null }),
+      medico.responsavel_id
+        ? supabase
+            .from('profile')
+            .select('nome')
+            .eq('id', medico.responsavel_id)
+            .single()
+        : Promise.resolve({ data: null }),
+      supabase
+        .from('v_medico_resumo')
+        .select('total_exames, media_mes, ultima_visita, dias_sem_visita')
+        .eq('medico_id', id)
+        .single(),
+      supabase
+        .from('visita')
+        .select('*')
+        .eq('medico_id', id)
+        .order('data', { ascending: false }),
+      supabase
+        .from('follow_up')
+        .select('*')
+        .eq('medico_id', id)
+        .eq('status', 'pendente')
+        .order('data_prevista'),
+      supabase
+        .from('demanda')
+        .select('*')
+        .eq('medico_id', id)
+        .order('created_at', { ascending: false }),
+    ])
 
-  // Painel central: oportunidades vs. pares da especialidade.
   const { data: oportunidades } = medico.especialidade_id
     ? await supabase.rpc('oportunidades_medico', { p_medico: id })
     : { data: null }
@@ -110,29 +137,78 @@ export default async function MedicoFichaPage({
         <div className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-700 ring-1 ring-amber-100">
           Defina a <strong>especialidade</strong> para ativar a comparação entre
           pares (painel Oportunidades).{' '}
-          <Link
-            href={`/medicos/${id}/editar`}
-            className="font-medium underline"
-          >
+          <Link href={`/medicos/${id}/editar`} className="font-medium underline">
             Editar agora
           </Link>
         </div>
       )}
 
-      {/* >>> PAINEL OPORTUNIDADES — o ponto central <<< */}
+      {/* Follow-up agendado em destaque */}
+      <FollowUpDestaque followups={followups ?? []} hoje={hoje} />
+
+      {/* >>> PAINEL OPORTUNIDADES <<< */}
       <Oportunidades
         medicoId={id}
         semEspecialidade={semEspecialidade}
         oportunidades={oportunidades ?? []}
       />
 
-      {/* Demais painéis — conteúdo entra nas próximas fases */}
-      <div id="visita" className="grid gap-4 sm:grid-cols-2">
-        <VisitaPanel objetivo={objetivo} />
-        <PainelPlaceholder titulo="Follow-up agendado" fase="Fase 6" />
-        <PainelPlaceholder titulo="Demandas & objeções" fase="Fase 6" />
-        <PainelPlaceholder titulo="Exames que mais pede" fase="próxima" />
+      {/* Demandas & objeções */}
+      <DemandasPanel medicoId={id} demandas={demandas ?? []} />
+
+      {/* Registrar visita + histórico */}
+      <div id="visita" className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-ink/5">
+        <h2 className="text-lg font-semibold text-ink">Registrar visita</h2>
+        {objetivo && (
+          <p className="mt-1 text-sm text-cyan">
+            Objetivo trazido das Oportunidades: <strong>{objetivo}</strong>
+          </p>
+        )}
+        <p className="mb-4 mt-1 text-sm text-ink/60">
+          Ao salvar, um retorno é agendado automaticamente na fila de operação.
+        </p>
+        <RegistrarVisitaForm medicoId={id} objetivoInicial={objetivo} />
+
+        <HistoricoVisitas visitas={visitas ?? []} />
       </div>
+    </div>
+  )
+}
+
+function FollowUpDestaque({
+  followups,
+  hoje,
+}: {
+  followups: FollowUp[]
+  hoje: string
+}) {
+  if (followups.length === 0) return null
+  return (
+    <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-ink/5">
+      <h2 className="mb-3 text-lg font-semibold text-ink">Follow-up agendado</h2>
+      <ul className="space-y-2">
+        {followups.map((f) => {
+          const vencido = f.data_prevista.slice(0, 10) < hoje
+          return (
+            <li
+              key={f.id}
+              className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm ${
+                vencido
+                  ? 'bg-red-50 text-red-700 ring-1 ring-red-100'
+                  : 'bg-bg text-ink/80'
+              }`}
+            >
+              <span className="font-semibold">{fmtData(f.data_prevista)}</span>
+              {vencido && (
+                <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-medium text-white">
+                  vencido
+                </span>
+              )}
+              <span>{f.objetivo ?? 'Retorno'}</span>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
@@ -227,24 +303,111 @@ function Oportunidades({
   )
 }
 
-function VisitaPanel({ objetivo }: { objetivo?: string }) {
+function DemandasPanel({
+  medicoId,
+  demandas,
+}: {
+  medicoId: string
+  demandas: Demanda[]
+}) {
+  const abertas = demandas.filter((d) => d.status === 'aberta')
+  const resolvidas = demandas.filter((d) => d.status === 'resolvida')
+
   return (
-    <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-ink/5">
-      <div className="flex items-center justify-between">
-        <h2 className="font-medium text-ink">Visitas</h2>
-        <span className="rounded-full bg-bg px-2 py-0.5 text-xs text-ink/50">
-          Fase 6
-        </span>
-      </div>
-      {objetivo ? (
-        <p className="mt-2 text-sm text-ink/70">
-          Objetivo selecionado:{' '}
-          <strong className="text-ink">{objetivo}</strong>. O registro da visita
-          com este objetivo entra na Fase 6.
-        </p>
-      ) : (
-        <p className="mt-2 text-sm text-ink/40">Em breve.</p>
-      )}
+    <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-ink/5">
+      <h2 className="mb-1 text-lg font-semibold text-ink">Demandas & objeções</h2>
+      <p className="mb-4 text-sm text-ink/60">
+        As abertas reaparecem antes da próxima visita.
+      </p>
+
+      <DemandaForm medicoId={medicoId} />
+
+      <ul className="mt-4 space-y-2">
+        {abertas.map((d) => (
+          <DemandaItem key={d.id} d={d} medicoId={medicoId} />
+        ))}
+        {resolvidas.map((d) => (
+          <DemandaItem key={d.id} d={d} medicoId={medicoId} />
+        ))}
+        {demandas.length === 0 && (
+          <li className="rounded-xl bg-bg px-4 py-4 text-center text-sm text-ink/40">
+            Nenhuma demanda ou objeção registrada.
+          </li>
+        )}
+      </ul>
+    </div>
+  )
+}
+
+function DemandaItem({ d, medicoId }: { d: Demanda; medicoId: string }) {
+  const aberta = d.status === 'aberta'
+  return (
+    <li
+      className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm ${
+        aberta ? 'bg-amber-50 ring-1 ring-amber-100' : 'bg-bg'
+      }`}
+    >
+      <span
+        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+          d.tipo === 'objecao'
+            ? 'bg-red-100 text-red-700'
+            : 'bg-cyan/10 text-cyan'
+        }`}
+      >
+        {d.tipo === 'objecao' ? 'Objeção' : 'Demanda'}
+      </span>
+      <span className={aberta ? 'text-ink' : 'text-ink/40 line-through'}>
+        {d.descricao}
+      </span>
+      <form action={alternarDemanda} className="ml-auto">
+        <input type="hidden" name="id" value={d.id} />
+        <input type="hidden" name="medico_id" value={medicoId} />
+        <input
+          type="hidden"
+          name="novo_status"
+          value={aberta ? 'resolvida' : 'aberta'}
+        />
+        <button
+          type="submit"
+          className="rounded-lg px-3 py-1 text-xs font-medium text-ink/60 hover:bg-white"
+        >
+          {aberta ? 'Resolver' : 'Reabrir'}
+        </button>
+      </form>
+    </li>
+  )
+}
+
+function HistoricoVisitas({ visitas }: { visitas: Visita[] }) {
+  if (visitas.length === 0) return null
+  return (
+    <div className="mt-6 border-t border-ink/10 pt-5">
+      <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-ink/50">
+        Histórico de visitas
+      </h3>
+      <ul className="space-y-3">
+        {visitas.map((v) => (
+          <li key={v.id} className="rounded-xl bg-bg px-4 py-3 text-sm">
+            <div className="font-medium text-ink">{fmtData(v.data)}</div>
+            {v.apresentado && (
+              <p className="mt-1 text-ink/70">
+                <span className="text-ink/40">Apresentado:</span> {v.apresentado}
+              </p>
+            )}
+            {v.reacao && (
+              <p className="text-ink/70">
+                <span className="text-ink/40">Reação:</span> {v.reacao}
+              </p>
+            )}
+            {v.proximo_passo && (
+              <p className="text-ink/70">
+                <span className="text-ink/40">Próximo passo:</span>{' '}
+                {v.proximo_passo}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
@@ -254,20 +417,6 @@ function Campo({ label, valor }: { label: string; valor: string | null }) {
     <div>
       <dt className="text-xs uppercase tracking-wide text-ink/40">{label}</dt>
       <dd className="mt-0.5 text-ink">{valor || '—'}</dd>
-    </div>
-  )
-}
-
-function PainelPlaceholder({ titulo, fase }: { titulo: string; fase: string }) {
-  return (
-    <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-ink/5">
-      <div className="flex items-center justify-between">
-        <h2 className="font-medium text-ink">{titulo}</h2>
-        <span className="rounded-full bg-bg px-2 py-0.5 text-xs text-ink/50">
-          {fase}
-        </span>
-      </div>
-      <p className="mt-2 text-sm text-ink/40">Em breve.</p>
     </div>
   )
 }

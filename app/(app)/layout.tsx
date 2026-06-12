@@ -41,6 +41,12 @@ export default async function AppLayout({
             >
               Médicos
             </Link>
+            <Link
+              href="/operacao"
+              className="rounded-md px-3 py-1.5 text-ink/70 hover:bg-bg hover:text-ink"
+            >
+              Operação
+            </Link>
             {/* Rota admin — só aparece e só é acessível para admin. */}
             {isAdmin && (
               <Link
