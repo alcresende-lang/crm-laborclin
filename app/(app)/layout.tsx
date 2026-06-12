@@ -47,14 +47,22 @@ export default async function AppLayout({
             >
               Operação
             </Link>
-            {/* Rota admin — só aparece e só é acessível para admin. */}
+            {/* Rotas admin — só aparecem e só são acessíveis para admin. */}
             {isAdmin && (
-              <Link
-                href="/importar"
-                className="rounded-md px-3 py-1.5 text-ink/70 hover:bg-bg hover:text-ink"
-              >
-                Importar
-              </Link>
+              <>
+                <Link
+                  href="/gestao"
+                  className="rounded-md px-3 py-1.5 text-ink/70 hover:bg-bg hover:text-ink"
+                >
+                  Gestão
+                </Link>
+                <Link
+                  href="/importar"
+                  className="rounded-md px-3 py-1.5 text-ink/70 hover:bg-bg hover:text-ink"
+                >
+                  Importar
+                </Link>
+              </>
             )}
           </nav>
 
