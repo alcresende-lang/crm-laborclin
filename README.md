@@ -43,24 +43,20 @@ client). Papéis: `admin` e `consultor` (`profile.role`).
    então não vaza para o browser.
 3. Deploy. O Supabase já está em produção; não há migration no deploy.
 
-> ⚠️ **Importação de CSV em produção.** Server actions na Vercel têm limite de
-> **~4,5 MB no corpo da request** (limite de plataforma, que o `bodySizeLimit`
-> do `next.config` **não** contorna). O CSV mensal real (~118 mil linhas) passa
-> disso, então a importação **direto no app publicado falharia**.
+> ℹ️ **Importação de CSV em produção.** Importa-se **uma competência por vez** —
+> cada CSV mensal real tem ~1,3 MB, bem abaixo do limite de ~4,5 MB de corpo de
+> server action da Vercel. Então a importação roda normalmente **pelo app
+> publicado**, um arquivo por mês.
 >
-> **Rotina recomendada:** rodar a importação **localmente** (`npm run dev` na
-> máquina do admin, com o `.env.local` apontando para o **mesmo** Supabase de
-> produção). É uma tarefa de admin uma vez por mês e não tem o limite de corpo.
-> O app publicado serve para todo o resto (ranking, fichas, visitas, operação,
-> gestão).
->
-> Se preferir importar pelo app publicado, dá para refatorar a importação para
-> **parsear o CSV no browser** (papaparse já é dependência) e enviar só os dados
-> agregados em lotes — me peça que eu faço.
+> **Importante:** carregue **um mês por arquivo** (nunca os 5 meses num CSV só —
+> isso somaria ~6 MB e estouraria o limite). Se algum mês um dia passar de
+> ~4 MB, migramos o parse do CSV para o **browser** (papaparse já é dependência)
+> e enviamos só os dados agregados — é só pedir.
 
 ## Rotina mensal (operacional)
 
-1. Admin abre `/importar`, escolhe a **competência** (mês) e sobe o CSV.
+1. Admin abre `/importar`, escolhe a **competência** (mês) e sobe o CSV —
+   **um arquivo por mês** (não juntar competências no mesmo arquivo).
 2. A gravação é **idempotente**: reimportar a mesma competência **sobrescreve**
    as quantidades, nunca duplica (`ON CONFLICT (medico, exame, convenio,
    competencia) DO UPDATE`). Convênios e especialidades preenchidos à mão **não**
