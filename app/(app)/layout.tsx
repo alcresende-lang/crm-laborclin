@@ -30,6 +30,12 @@ export default async function AppLayout({
               Início
             </Link>
             <Link
+              href="/ranking"
+              className="rounded-md px-3 py-1.5 text-ink/70 hover:bg-bg hover:text-ink"
+            >
+              Ranking
+            </Link>
+            <Link
               href="/medicos"
               className="rounded-md px-3 py-1.5 text-ink/70 hover:bg-bg hover:text-ink"
             >

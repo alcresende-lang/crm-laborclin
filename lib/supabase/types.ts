@@ -64,8 +64,16 @@ export type Solicitacao = {
   importacao_id: string | null
 }
 
-// View de análise (schema.sql). Roda como o dono da view (bypassa RLS das
+// Views de análise (schema.sql). Rodam como o dono da view (bypassa RLS das
 // tabelas-base) — esperado: o consultor precisa enxergar a base toda.
+export type VRankingExameMedico = {
+  medico_id: string
+  medico: string
+  exame_id: string
+  exame: string
+  total: number
+}
+
 export type VMedicoResumo = {
   medico_id: string
   nome: string
@@ -162,6 +170,10 @@ export type Database = {
     Views: {
       v_medico_resumo: {
         Row: VMedicoResumo
+        Relationships: []
+      }
+      v_ranking_exame_medico: {
+        Row: VRankingExameMedico
         Relationships: []
       }
     }
