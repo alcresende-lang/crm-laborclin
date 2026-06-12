@@ -1,8 +1,9 @@
 // Tipos do banco — mantidos manualmente, alinhados ao schema.sql (a verdade).
-// Por enquanto cobre o que as Fases 0/1 tocam (enums + profile).
-// As demais tabelas/views entram conforme cada fase, sem alterar o schema.
+// Crescem fase a fase, sem nunca alterar o schema.
+// Cobertura atual: profile (F1) + lookups/fato da importação (F2).
 
 export type AppRole = 'admin' | 'consultor'
+export type MedicoClasse = 'A' | 'B' | 'C'
 
 export type Profile = {
   id: string
@@ -10,6 +11,57 @@ export type Profile = {
   role: AppRole
   ativo: boolean
   created_at: string
+}
+
+export type Especialidade = {
+  id: string
+  nome: string
+}
+
+export type Convenio = {
+  id: string
+  sigla: string
+  descricao: string | null
+}
+
+export type Exame = {
+  id: string
+  descricao: string
+}
+
+export type Medico = {
+  id: string
+  nome: string
+  nome_norm: string | null
+  especialidade_id: string | null
+  clinica: string | null
+  telefone: string | null
+  email: string | null
+  endereco: string | null
+  regiao: string | null
+  classe: MedicoClasse | null
+  responsavel_id: string | null
+  observacoes: string | null
+  created_at: string
+}
+
+export type Importacao = {
+  id: string
+  arquivo: string | null
+  competencia: string
+  linhas_total: number
+  criado_por: string | null
+  created_at: string
+}
+
+export type Solicitacao = {
+  id: string
+  medico_id: string
+  exame_id: string
+  convenio_id: string
+  competencia: string
+  quantidade: number
+  importacao_id: string | null
 }
 
 export type Database = {
@@ -27,11 +79,77 @@ export type Database = {
         Update: Partial<Profile>
         Relationships: []
       }
+      especialidade: {
+        Row: Especialidade
+        Insert: { id?: string; nome: string }
+        Update: Partial<Especialidade>
+        Relationships: []
+      }
+      convenio: {
+        Row: Convenio
+        Insert: { id?: string; sigla: string; descricao?: string | null }
+        Update: Partial<Convenio>
+        Relationships: []
+      }
+      exame: {
+        Row: Exame
+        Insert: { id?: string; descricao: string }
+        Update: Partial<Exame>
+        Relationships: []
+      }
+      medico: {
+        Row: Medico
+        // nome_norm é preenchido por trigger no banco — não enviar.
+        Insert: {
+          id?: string
+          nome: string
+          especialidade_id?: string | null
+          clinica?: string | null
+          telefone?: string | null
+          email?: string | null
+          endereco?: string | null
+          regiao?: string | null
+          classe?: MedicoClasse | null
+          responsavel_id?: string | null
+          observacoes?: string | null
+          created_at?: string
+        }
+        Update: Partial<Omit<Medico, 'id' | 'nome_norm'>>
+        Relationships: []
+      }
+      importacao: {
+        Row: Importacao
+        Insert: {
+          id?: string
+          arquivo?: string | null
+          competencia: string
+          linhas_total?: number
+          criado_por?: string | null
+          created_at?: string
+        }
+        Update: Partial<Importacao>
+        Relationships: []
+      }
+      solicitacao: {
+        Row: Solicitacao
+        Insert: {
+          id?: string
+          medico_id: string
+          exame_id: string
+          convenio_id: string
+          competencia: string
+          quantidade?: number
+          importacao_id?: string | null
+        }
+        Update: Partial<Solicitacao>
+        Relationships: []
+      }
     }
     Views: Record<string, never>
     Functions: Record<string, never>
     Enums: {
       app_role: AppRole
+      medico_classe: MedicoClasse
     }
   }
 }
