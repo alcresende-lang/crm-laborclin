@@ -34,10 +34,21 @@ export async function updateSession(request: NextRequest) {
     }
   )
 
-  // IMPORTANTE: getUser() revalida o token e dispara o refresh do cookie.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // getClaims valida o JWT LOCALMENTE (ES256 + JWKS) — sem rede no caso comum.
+  // Só vamos à rede (getUser, que dispara o refresh do cookie) quando o token
+  // está ausente ou perto de expirar. Isso tira ~1 round-trip de cada navegação.
+  const { data: claimsData } = await supabase.auth.getClaims()
+  let hasUser = Boolean(claimsData?.claims?.sub)
+  const exp = (claimsData?.claims?.exp as number | undefined) ?? 0
+  const nearExpiry = !hasUser || exp - Date.now() / 1000 < 120
+
+  if (nearExpiry) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    hasUser = Boolean(user)
+  }
+  const user = hasUser
 
   const path = request.nextUrl.pathname
   const isPublic = PUBLIC_PATHS.some(

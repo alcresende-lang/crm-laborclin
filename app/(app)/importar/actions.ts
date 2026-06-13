@@ -41,39 +41,32 @@ function chunk<T>(arr: T[], size: number): T[][] {
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
-// Upsert de lookup com ON CONFLICT DO NOTHING (ignoreDuplicates): NÃO sobrescreve
-// linhas existentes — preserva descrição do convênio e especialidade do médico.
-async function upsertLookup(
+// Upsert em lotes que devolve o mapa chave-de-negócio -> id, lendo os ids
+// DIRETO do retorno do .select() — sem leitura separada por .in() (que montava
+// uma URL gigante com centenas de valores e estourava o fetch).
+//
+// Usa ON CONFLICT DO UPDATE (ignoreDuplicates: false) com APENAS a coluna-chave
+// no payload: linhas já existentes voltam no .select() (com seu id), e como as
+// demais colunas não estão no payload, nada mais é sobrescrito — descrição do
+// convênio e especialidade do médico ficam preservadas. (medico.nome não é
+// editável no app, então reescrevê-lo com o valor do CSV é inócuo.)
+async function upsertAndMap(
   admin: AdminClient,
   table: 'convenio' | 'exame' | 'medico',
   rows: Record<string, unknown>[],
-  onConflict: string
-) {
-  for (const batch of chunk(rows, 1000)) {
-    const { error } = await admin
-      .from(table)
-      // @ts-expect-error — payload heterogêneo por tabela; colunas validadas acima.
-      .upsert(batch, { onConflict, ignoreDuplicates: true })
-    if (error) throw new Error(`${table}: ${error.message}`)
-  }
-}
-
-// Mapa chave-de-negócio -> id, lendo de volta as linhas (novas + já existentes).
-async function fetchIdMap(
-  admin: AdminClient,
-  table: 'convenio' | 'exame' | 'medico',
-  col: 'sigla' | 'descricao' | 'nome_norm',
-  keys: string[]
+  onConflict: string,
+  keyCol: 'sigla' | 'descricao' | 'nome_norm'
 ): Promise<Map<string, string>> {
   const map = new Map<string, string>()
-  for (const batch of chunk(keys, 500)) {
+  for (const batch of chunk(rows, 500)) {
     const { data, error } = await admin
       .from(table)
-      .select(`id, ${col}`)
-      .in(col, batch)
-    if (error) throw new Error(`${table} (leitura ids): ${error.message}`)
+      // @ts-expect-error — payload heterogêneo por tabela; só a coluna-chave.
+      .upsert(batch, { onConflict })
+      .select(`id, ${keyCol}`)
+    if (error) throw new Error(`${table}: ${error.message}`)
     for (const row of (data ?? []) as unknown as Record<string, string>[]) {
-      map.set(row[col], row.id)
+      if (row[keyCol] != null) map.set(row[keyCol], row.id)
     }
   }
   return map
@@ -150,33 +143,29 @@ export async function importarCsv(
   try {
     const admin = createAdminClient()
 
-    // ---- Upsert lookups (não sobrescreve dados preenchidos à mão) ----
-    await upsertLookup(
+    // ---- Upsert lookups + resolve ids no mesmo passo (ids vêm do .select()) ----
+    const convId = await upsertAndMap(
       admin,
       'convenio',
       [...convenios].map((sigla) => ({ sigla })),
+      'sigla',
       'sigla'
     )
-    await upsertLookup(
+    const exaId = await upsertAndMap(
       admin,
       'exame',
       [...exames].map((descricao) => ({ descricao })),
+      'descricao',
       'descricao'
     )
     // Médico novo entra só com nome (trigger preenche nome_norm; especialidade null).
-    await upsertLookup(
+    const medId = await upsertAndMap(
       admin,
       'medico',
       [...medicos.values()].map((nome) => ({ nome })),
+      'nome_norm',
       'nome_norm'
     )
-
-    // ---- Resolve ids ----
-    const convId = await fetchIdMap(admin, 'convenio', 'sigla', [...convenios])
-    const exaId = await fetchIdMap(admin, 'exame', 'descricao', [...exames])
-    const medId = await fetchIdMap(admin, 'medico', 'nome_norm', [
-      ...medicos.keys(),
-    ])
 
     // ---- Agrega contagem por (médico, exame, convênio) ----
     const counts = new Map<
@@ -220,7 +209,7 @@ export async function importarCsv(
       competencia,
       importacao_id: imp.id,
     }))
-    for (const batch of chunk(solRows, 1000)) {
+    for (const batch of chunk(solRows, 500)) {
       const { error } = await admin.from('solicitacao').upsert(batch, {
         onConflict: 'medico_id,exame_id,convenio_id,competencia',
         ignoreDuplicates: false,
@@ -228,6 +217,15 @@ export async function importarCsv(
       if (error) {
         return { ok: false, error: `Falha ao gravar solicitações: ${error.message}` }
       }
+    }
+
+    // Atualiza as views materializadas de análise (reads ficam instantâneos).
+    // Os dados já estão gravados; se o refresh falhar, atualiza no próximo import.
+    try {
+      // @ts-expect-error refresh_analytics não está tipado no Database
+      await admin.rpc('refresh_analytics')
+    } catch {
+      // ignora — view materializada apenas fica defasada até o próximo refresh
     }
 
     return {

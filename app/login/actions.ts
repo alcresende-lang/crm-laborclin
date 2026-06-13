@@ -20,6 +20,13 @@ export async function login(
   const { error } = await supabase.auth.signInWithPassword({ email, password })
 
   if (error) {
+    if (error.code === 'email_not_confirmed') {
+      return {
+        error:
+          'E-mail ainda não confirmado. Confirme o usuário no Supabase ' +
+          '(Authentication → Users → ⋯ → Confirm user) e tente de novo.',
+      }
+    }
     return { error: 'E-mail ou senha inválidos.' }
   }
 
