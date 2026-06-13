@@ -169,6 +169,31 @@ create or replace view v_ranking_exame_medico as
   join exame  e on e.id = s.exame_id
   group by m.id, m.nome, e.id, e.descricao;
 
+-- Volume mensal por médico (sparklines / tendência)
+create or replace view v_medico_volume_mes as
+  select medico_id, competencia, sum(quantidade) as quantidade
+  from solicitacao
+  group by medico_id, competencia;
+
+-- Convênio principal de cada médico (% do volume total)
+create or replace view v_medico_convenio_principal as
+with ranked as (
+  select s.medico_id,
+         c.sigla as convenio,
+         sum(s.quantidade) as qtd,
+         sum(sum(s.quantidade)) over (partition by s.medico_id) as total,
+         row_number() over (
+           partition by s.medico_id order by sum(s.quantidade) desc
+         ) as rn
+  from solicitacao s
+  join convenio c on c.id = s.convenio_id
+  group by s.medico_id, c.sigla
+)
+select medico_id, convenio, qtd,
+       round(100.0 * qtd / nullif(total, 0))::int as pct
+from ranked
+where rn = 1;
+
 -- Resumo por médico (volume + última visita + dias sem visita)
 create or replace view v_medico_resumo as
   select m.id as medico_id, m.nome, m.especialidade_id, m.responsavel_id, m.classe,

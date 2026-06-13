@@ -1,13 +1,36 @@
 @import "tailwindcss";
 
-/* Identidade visual LABORCLIN */
+/* Identidade visual LABORCLIN — alinhada aos mockups */
 @theme {
   --color-cyan: #1aa6de;
+  --color-brand-d: #0e7baa;
   --color-ink: #0b2230;
-  --color-bg: #f4f8fb;
+  --color-text: #13242e;
+  --color-muted: #6a7e89;
+  --color-bg: #eef4f8;
+  --color-green: #10a86b;
+  --color-red: #e14b4b;
+  --color-amber: #eaa21a;
+  --font-serif: var(--font-sora), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 }
 
 body {
   background: var(--color-bg);
-  color: var(--color-ink);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+
+h1,
+h2,
+h3,
+.font-serif {
+  font-family: var(--font-serif);
+}
+
+.font-mono,
+.num {
+  font-family: var(--font-mono);
+  font-feature-settings: 'tnum';
 }

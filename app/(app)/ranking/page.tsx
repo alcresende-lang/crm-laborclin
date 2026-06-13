@@ -2,6 +2,8 @@ import Link from 'next/link'
 import { requireProfile } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { EspFilter } from './esp-filter'
+import { Sparkline } from '@/components/sparkline'
+import { BadgeBase } from '@/components/ui'
 
 const TOP_MEDICOS = 15
 const TOP_EXAMES = 12
@@ -21,26 +23,51 @@ export default async function RankingPage({
   const { esp } = await searchParams
   const supabase = await createClient()
 
-  const [{ data: resumo }, { data: especialidades }] = await Promise.all([
-    supabase
-      .from('v_medico_resumo')
-      .select('medico_id, nome, especialidade_id, classe, total_exames, media_mes'),
-    supabase.from('especialidade').select('id, nome').order('nome'),
-  ])
+  const [{ data: resumo }, { data: especialidades }, { data: volMes }, { data: convPrin }] =
+    await Promise.all([
+      supabase
+        .from('v_medico_resumo')
+        .select('medico_id, nome, especialidade_id, classe, total_exames, media_mes'),
+      supabase.from('especialidade').select('id, nome').order('nome'),
+      supabase
+        .from('v_medico_volume_mes')
+        .select('medico_id, competencia, quantidade')
+        .order('competencia'),
+      supabase
+        .from('v_medico_convenio_principal')
+        .select('medico_id, convenio, pct'),
+    ])
 
   const espNome = new Map((especialidades ?? []).map((e) => [e.id, e.nome]))
 
-  // Carteira ranqueada (filtrada por especialidade, ordenada por volume).
+  const mensal = new Map<string, { label: string; value: number }[]>()
+  for (const row of volMes ?? []) {
+    const key = row.medico_id as string
+    const label = (row.competencia as string).slice(0, 10)
+    const list = mensal.get(key) ?? []
+    list.push({ label, value: row.quantidade as number })
+    mensal.set(key, list)
+  }
+  for (const [, list] of mensal) {
+    list.sort((a, b) => a.label.localeCompare(b.label))
+  }
+
+  const convenio = new Map(
+    (convPrin ?? []).map((c) => [
+      c.medico_id as string,
+      { sigla: c.convenio as string, pct: c.pct as number },
+    ])
+  )
+
   const carteira = (resumo ?? [])
     .filter((m) => (esp ? m.especialidade_id === esp : true))
     .sort((a, b) => b.total_exames - a.total_exames)
 
-  // Heatmap: top médicos × top exames (queries limitadas aos top médicos).
   const topMed = carteira.slice(0, TOP_MEDICOS)
   const topMedIds = topMed.map((m) => m.medico_id)
 
   let topEx: { exame_id: string; exame: string }[] = []
-  const cell = new Map<string, number>() // `${medico_id}|${exame_id}` -> total
+  const cell = new Map<string, number>()
   let maxCell = 0
 
   if (topMedIds.length > 0) {
@@ -74,7 +101,7 @@ export default async function RankingPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-ink">Ranking</h1>
+          <h1 className="font-serif text-2xl font-semibold text-ink">Ranking</h1>
           <p className="mt-1 text-ink/60">
             Quem pede o quê — heatmap dos maiores solicitantes e carteira por
             volume.
@@ -100,8 +127,13 @@ export default async function RankingPage({
         </div>
       ) : (
         <>
-          {/* Heatmap */}
           <div className="overflow-x-auto rounded-2xl bg-white p-4 shadow-sm ring-1 ring-ink/5">
+            <div className="mb-3 flex items-center gap-2">
+              <h2 className="font-serif text-sm font-semibold text-ink">
+                Top médicos × top exames
+              </h2>
+              <BadgeBase>base real</BadgeBase>
+            </div>
             <table className="border-separate border-spacing-0 text-sm">
               <thead>
                 <tr>
@@ -138,7 +170,7 @@ export default async function RankingPage({
                       return (
                         <td key={e.exame_id} className="px-1 py-1">
                           <div
-                            className="flex h-9 min-w-16 items-center justify-center rounded text-xs"
+                            className="flex h-9 min-w-16 items-center justify-center rounded font-mono text-xs"
                             style={{
                               backgroundColor:
                                 v === 0
@@ -156,10 +188,21 @@ export default async function RankingPage({
                 ))}
               </tbody>
             </table>
+            <p className="mt-3 text-xs text-ink/40">
+              Cor mais forte = mais pedidos · valores reais da base importada
+            </p>
           </div>
 
-          {/* Carteira ranqueada */}
           <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-ink/5">
+            <div className="border-b border-ink/10 px-6 py-4">
+              <h2 className="font-serif text-sm font-semibold text-ink">
+                Carteira ranqueada por volume
+              </h2>
+              <p className="text-xs text-ink/50">
+                Top {Math.min(100, carteira.length)} por volume · tendência
+                mensal e convênio principal — lista completa em /medicos
+              </p>
+            </div>
             <table className="w-full text-left text-sm">
               <thead className="border-b border-ink/10 text-xs uppercase tracking-wide text-ink/50">
                 <tr>
@@ -169,44 +212,66 @@ export default async function RankingPage({
                   <th className="px-4 py-3 font-medium">Classe</th>
                   <th className="px-4 py-3 text-right font-medium">Volume</th>
                   <th className="px-4 py-3 text-right font-medium">Média/mês</th>
+                  <th className="px-4 py-3 font-medium">Tendência</th>
+                  <th className="px-4 py-3 font-medium">Convênio</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink/5">
-                {carteira.map((m, i) => (
-                  <tr key={m.medico_id} className="hover:bg-bg">
-                    <td className="px-4 py-2.5 text-ink/40">{i + 1}</td>
-                    <td className="px-4 py-2.5">
-                      <Link
-                        href={`/medicos/${m.medico_id}`}
-                        className="font-medium text-ink hover:text-cyan"
-                      >
-                        {m.nome}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-2.5 text-ink/70">
-                      {m.especialidade_id
-                        ? espNome.get(m.especialidade_id) ?? '—'
-                        : '—'}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      {m.classe ? (
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${CLASSE_COR[m.classe]}`}
+                {carteira.slice(0, 100).map((m, i) => {
+                  const cv = convenio.get(m.medico_id)
+                  const spark = (mensal.get(m.medico_id) ?? []).map(
+                    (p) => p.value
+                  )
+                  return (
+                    <tr key={m.medico_id} className="hover:bg-bg">
+                      <td className="px-4 py-2.5 font-mono text-ink/40">
+                        {i + 1}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <Link
+                          href={`/medicos/${m.medico_id}`}
+                          className="font-medium text-ink hover:text-cyan"
                         >
-                          {m.classe}
-                        </span>
-                      ) : (
-                        <span className="text-ink/30">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-medium text-ink">
-                      {m.total_exames.toLocaleString('pt-BR')}
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-ink/70">
-                      {m.media_mes?.toLocaleString('pt-BR') ?? '—'}
-                    </td>
-                  </tr>
-                ))}
+                          {m.nome}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-2.5 text-ink/70">
+                        {m.especialidade_id
+                          ? espNome.get(m.especialidade_id) ?? '—'
+                          : '—'}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        {m.classe ? (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-xs font-medium ${CLASSE_COR[m.classe]}`}
+                          >
+                            {m.classe}
+                          </span>
+                        ) : (
+                          <span className="text-ink/30">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono font-medium text-ink">
+                        {m.total_exames.toLocaleString('pt-BR')}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono text-ink/70">
+                        {m.media_mes?.toLocaleString('pt-BR') ?? '—'}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <Sparkline values={spark} />
+                      </td>
+                      <td className="px-4 py-2.5">
+                        {cv ? (
+                          <span className="rounded-md bg-bg px-2 py-0.5 text-xs font-medium text-ink/70">
+                            {cv.sigla} {cv.pct}%
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

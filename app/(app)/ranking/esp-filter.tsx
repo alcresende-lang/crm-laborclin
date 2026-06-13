@@ -7,9 +7,11 @@ type Opt = { id: string; nome: string }
 export function EspFilter({
   especialidades,
   value,
+  basePath = '/ranking',
 }: {
   especialidades: Opt[]
   value: string
+  basePath?: string
 }) {
   const router = useRouter()
 
@@ -20,7 +22,7 @@ export function EspFilter({
         value={value}
         onChange={(e) => {
           const v = e.target.value
-          router.push(v ? `/ranking?esp=${v}` : '/ranking')
+          router.push(v ? `${basePath}?esp=${v}` : basePath)
         }}
         className="rounded-lg border border-ink/15 bg-white px-3 py-2 text-sm text-ink outline-none focus:border-cyan focus:ring-2 focus:ring-cyan/30"
       >

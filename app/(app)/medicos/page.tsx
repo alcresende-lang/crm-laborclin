@@ -30,6 +30,7 @@ export default async function MedicosPage() {
     clinica: m.clinica,
     regiao: m.regiao,
     classe: m.classe,
+    especialidadeId: m.especialidade_id,
     especialidade: m.especialidade_id
       ? espNome.get(m.especialidade_id) ?? null
       : null,
@@ -39,16 +40,27 @@ export default async function MedicosPage() {
     volume: volume.get(m.id) ?? 0,
   }))
 
+  const semEsp = rows.filter((r) => !r.especialidadeId).length
+
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-ink">Médicos</h1>
+        <h1 className="font-serif text-2xl font-semibold text-ink">Médicos</h1>
         <p className="mt-1 text-ink/60">
-          {rows.length.toLocaleString('pt-BR')} médicos na base. Busque, filtre e
-          ordene por volume.
+          {rows.length.toLocaleString('pt-BR')} médicos na base
+          {semEsp > 0 && (
+            <>
+              {' · '}
+              <span className="text-amber-600">
+                {semEsp.toLocaleString('pt-BR')} sem especialidade
+              </span>{' '}
+              (defina inline para acender as Oportunidades)
+            </>
+          )}
+          .
         </p>
       </div>
-      <MedicosList rows={rows} />
+      <MedicosList rows={rows} especialidades={especialidades ?? []} />
     </div>
   )
 }

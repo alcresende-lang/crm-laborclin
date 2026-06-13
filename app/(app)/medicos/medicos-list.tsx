@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
+import { EspecialidadeSelect } from '@/components/especialidade-select'
 
 export type MedicoRow = {
   id: string
@@ -9,6 +10,7 @@ export type MedicoRow = {
   clinica: string | null
   regiao: string | null
   classe: 'A' | 'B' | 'C' | null
+  especialidadeId: string | null
   especialidade: string | null
   responsavel: string | null
   volume: number
@@ -20,7 +22,13 @@ const CLASSE_COR: Record<string, string> = {
   C: 'bg-ink/10 text-ink/60',
 }
 
-export function MedicosList({ rows }: { rows: MedicoRow[] }) {
+export function MedicosList({
+  rows,
+  especialidades,
+}: {
+  rows: MedicoRow[]
+  especialidades: { id: string; nome: string }[]
+}) {
   const [busca, setBusca] = useState('')
   const [classe, setClasse] = useState('')
   const [regiao, setRegiao] = useState('')
@@ -125,7 +133,7 @@ export function MedicosList({ rows }: { rows: MedicoRow[] }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-ink/5">
-            {filtradas.map((m) => (
+            {filtradas.slice(0, 100).map((m) => (
               <tr key={m.id} className="hover:bg-bg">
                 <td className="px-4 py-3">
                   <Link
@@ -139,9 +147,11 @@ export function MedicosList({ rows }: { rows: MedicoRow[] }) {
                   )}
                 </td>
                 <td className="px-4 py-3 text-ink/70">
-                  {m.especialidade ?? (
-                    <span className="text-amber-600">— definir</span>
-                  )}
+                  <EspecialidadeSelect
+                    medicoId={m.id}
+                    value={m.especialidadeId}
+                    options={especialidades}
+                  />
                 </td>
                 <td className="px-4 py-3">
                   {m.classe ? (
@@ -161,6 +171,17 @@ export function MedicosList({ rows }: { rows: MedicoRow[] }) {
                 </td>
               </tr>
             ))}
+            {filtradas.length > 100 && (
+              <tr>
+                <td
+                  colSpan={6}
+                  className="px-4 py-3 text-center text-xs text-ink/50"
+                >
+                  Mostrando 100 de {filtradas.length.toLocaleString('pt-BR')} —
+                  refine a busca ou os filtros para ver outros.
+                </td>
+              </tr>
+            )}
             {filtradas.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-4 py-8 text-center text-ink/50">

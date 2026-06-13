@@ -121,6 +121,19 @@ export type VMedicoResumo = {
   dias_sem_visita: number | null
 }
 
+export type VMedicoVolumeMes = {
+  medico_id: string
+  competencia: string
+  quantidade: number
+}
+
+export type VMedicoConvenioPrincipal = {
+  medico_id: string
+  convenio: string
+  qtd: number
+  pct: number
+}
+
 export type Database = {
   public: {
     Tables: {
@@ -253,6 +266,14 @@ export type Database = {
       }
       v_ranking_exame_medico: {
         Row: VRankingExameMedico
+        Relationships: []
+      }
+      v_medico_volume_mes: {
+        Row: VMedicoVolumeMes
+        Relationships: []
+      }
+      v_medico_convenio_principal: {
+        Row: VMedicoConvenioPrincipal
         Relationships: []
       }
     }
